@@ -8,19 +8,31 @@
 // loopback that the agent listens to; it is silent when Luka is not speaking.
 
 import http from 'node:http';
+import https from 'node:https';
+import { existsSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { HeadController, SshHeadTransport, createHeadHandler } from '../gateway/lib/head-control.mjs';
+import {
+  PostureController,
+  SshPostureTransport,
+  createPostureHandler,
+  resolveAdaptiveOrinSshArgs,
+} from '../gateway/lib/posture-control.mjs';
 import { createChatProxy } from '../gateway/lib/chat-proxy.mjs';
 import { FaceFollowService, createFaceFollowHandler } from './luka-face-follow.mjs';
 import { playPcm } from './luka-playback.mjs';
+import { QUICK_VOICE_ACTIONS } from '../src/sim-api.mjs';
 
 const PORT = Number(process.env.BRIDGE_PORT || 8790);
+const HTTPS_PORT = Number(process.env.BRIDGE_HTTPS_PORT ?? 8792);
 const HOST_BIND = process.env.BRIDGE_HOST || '0.0.0.0';
 const HERE = fileURLToPath(new URL('.', import.meta.url));
+const TLS_CERT_PATH = process.env.LUKA_TLS_CERT || fileURLToPath(new URL('../.secrets/lan-tls.crt', import.meta.url));
+const TLS_KEY_PATH = process.env.LUKA_TLS_KEY || fileURLToPath(new URL('../.secrets/lan-tls.key', import.meta.url));
 const VOICE_PROFILE_PATH = fileURLToPath(new URL('../config/luka-voice.json', import.meta.url));
 const VOICE_PROFILE = JSON.parse(await readFile(VOICE_PROFILE_PATH, 'utf8'));
 let connectionProfile = {};
@@ -30,14 +42,35 @@ const JUMP = process.env.LUKA_JUMP || connectionProfile.jump || 'agi@192.168.4.1
 const TARGET = process.env.LUKA_TARGET || connectionProfile.target || 'agi@192.168.100.110';
 const LOG = process.env.LUKA_AGENT_LOG || '/agibot/log/agent/agent.log';
 const SSH_KEY = process.env.LUKA_SSH_KEY || connectionProfile.sshKey || `${process.env.HOME}/.ssh/lukakey`;
-const SSH = ['-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', '-o', 'ServerAliveInterval=5', '-o', 'ServerAliveCountMax=2', '-i', SSH_KEY, '-J', JUMP, TARGET];
+const PROXY_CMD = `ProxyCommand=ssh -o BatchMode=yes -o ConnectTimeout=5 -o ControlMaster=auto -o ControlPath=/tmp/luka-ssh-jump -o ControlPersist=60 -i ${SSH_KEY} -W %h:%p ${JUMP}`;
+const MUX_ARGS = ['-o', 'ControlMaster=auto', '-o', 'ControlPath=/tmp/luka-ssh-orin', '-o', 'ControlPersist=60'];
+const SSH = ['-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', '-o', 'ServerAliveInterval=5', '-o', 'ServerAliveCountMax=2', ...MUX_ARGS, '-i', SSH_KEY, '-o', PROXY_CMD, TARGET];
 const HEAD_SSH = [
   '-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', '-o', 'ServerAliveInterval=3',
-  '-o', 'ServerAliveCountMax=2', '-i', SSH_KEY, '-J', JUMP, TARGET,
+  '-o', 'ServerAliveCountMax=2', ...MUX_ARGS, '-i', SSH_KEY, '-o', PROXY_CMD, TARGET,
 ];
-const head = new HeadController({ transport: new SshHeadTransport({ sshArgs: HEAD_SSH }) });
+let activeSshRoute = { route: 'unprobed', label: `${TARGET} via ${JUMP}` };
+async function resolveOrinSsh(serverAliveSec = 5) {
+  const resolved = await resolveAdaptiveOrinSshArgs({
+    sshKey: SSH_KEY,
+    jump: JUMP,
+    target: TARGET,
+    serverAliveSec,
+  });
+  activeSshRoute = { route: resolved.route, label: resolved.label };
+  return resolved;
+}
+const head = new HeadController({
+  transport: new SshHeadTransport({ sshArgs: HEAD_SSH, resolveSsh: () => resolveOrinSsh(3) }),
+});
 const handleHead = createHeadHandler(head);
-const handleChat = createChatProxy();
+const posture = new PostureController({
+  hardwareTransport: new SshPostureTransport({ resolveSsh: () => resolveOrinSsh(3) }),
+});
+const handlePosture = createPostureHandler(posture);
+const handleChat = createChatProxy({
+  base: process.env.LUKA_REASONING_URL || `http://127.0.0.1:${process.env.LUKA_SIM_PORT || 8787}/sim-api`,
+});
 const faceFollow = new FaceFollowService({
   head,
   sshArgs: HEAD_SSH,
@@ -51,13 +84,22 @@ let shuttingDown = false;
 let tailChild = null;
 
 const AUDIO_DIR = process.env.LUKA_AUDIO_DIR || '/agibot/data/var/hal_audio/file';
-// Voice providers. Inworld reads its key server-side from the existing
-// pose-lab .env.local unless INWORLD_API_KEY is already set. The key is never
-// sent to the browser.
-const INWORLD_ENV = process.env.LUKA_INWORLD_ENV
-  || '/Users/toby/Documents/deepseek-harness/default-workspace/pose-lab/.env.local';
+// Voice providers. Inworld reads its key server-side from local .env.local
+// (falling back to pose-lab .env.local) unless INWORLD_API_KEY is already set.
+// The key is never sent to the browser.
+const LOCAL_ENV = fileURLToPath(new URL('../.env.local', import.meta.url));
+const INWORLD_ENV_CANDIDATES = [
+  process.env.LUKA_INWORLD_ENV,
+  LOCAL_ENV,
+  '/Users/toby/Documents/deepseek-harness/default-workspace/pose-lab/.env.local',
+].filter(Boolean);
 if (!process.env.INWORLD_API_KEY) {
-  try { process.loadEnvFile(INWORLD_ENV); } catch { /* no key file; fall back to say */ }
+  for (const envFile of INWORLD_ENV_CANDIDATES) {
+    try {
+      process.loadEnvFile(envFile);
+      if (process.env.INWORLD_API_KEY) break;
+    } catch { /* try next candidate */ }
+  }
 }
 const INWORLD_KEY = process.env.INWORLD_API_KEY || '';
 const INWORLD_BASE = (process.env.INWORLD_BASE || 'https://api.inworld.ai').replace(/\/$/, '');
@@ -77,9 +119,12 @@ const PCM_BYTES_PER_SECOND = PCM_RATE * 2;
 const execFileP = promisify(execFile);
 let sayVoiceCache = null;
 let inworldVoiceCache = null;
+const ttsPcmCache = new Map();
+const TTS_CACHE_MAX = 48;
 let sayChain = Promise.resolve();
 const DEFAULT_PROVIDER = INWORLD_KEY ? 'inworld' : 'say';
-const INWORLD_CURATED = ['Ashley','Brooke','Olivia','Serena','Sophie','Eleanor','Hazel','Lauren','Jessica','Hana','Mia','Tessa','Nadia','Sarah','Naomi','Cordelia','Penelope','Imogen','Beatrice','Winifred','Blake','Daniel','Winston','Rupert','Oliver','Vincent','Grayson','Marcus','Callum','Jarrah','Arthur','Jonah','Chloe'];
+const INWORLD_MALE_SET = new Set(['Grayson','Vincent','Ethan','Blake','Marcus','Daniel','Oliver','Arthur','Rupert','Russell','Desmond','Clive','Jonah','Callum','Winston','Jarrah']);
+const INWORLD_CURATED = ['Grayson','Vincent','Ethan','Blake','Marcus','Daniel','Oliver','Arthur','Rupert','Russell','Desmond','Clive','Jonah','Callum','Winston','Jarrah','Ashley','Brooke','Olivia','Serena','Sophie','Eleanor','Hazel','Lauren','Jessica','Hana','Mia','Tessa','Nadia','Sarah','Naomi','Cordelia','Penelope','Imogen','Beatrice','Winifred','Chloe'];
 
 const history = { asr: [], tts: [] };
 const clients = new Set();
@@ -121,6 +166,7 @@ async function listInworldVoices() {
     name: v.voiceId,
     label: v.displayName || v.voiceId,
     locale: 'en',
+    gender: INWORLD_MALE_SET.has(v.voiceId) ? 'male' : undefined,
     description: v.description || '',
   }));
   inworldVoiceCache = list;
@@ -154,6 +200,7 @@ async function saveInworldVoice(voice) {
   }
   Object.assign(VOICE_PROFILE, next);
   INWORLD_VOICE = selected.name;
+  void prewarmQuickVoiceActions();
   return {
     ...VOICE_PROFILE,
     model: INWORLD_MODEL,
@@ -213,25 +260,65 @@ async function synthesizeInworld(text, voice, rate, pitch) {
   }
 }
 
+function cacheSetPcm(key, value) {
+  if (ttsPcmCache.has(key)) ttsPcmCache.delete(key);
+  ttsPcmCache.set(key, value);
+  while (ttsPcmCache.size > TTS_CACHE_MAX) {
+    const oldest = ttsPcmCache.keys().next().value;
+    ttsPcmCache.delete(oldest);
+  }
+}
+
 async function synthesize(text, opts = {}) {
+  const cleanText = String(text || '').trim();
   const provider = opts.provider === 'say' ? 'say' : 'inworld';
   if (provider === 'inworld') {
     const voice = opts.voice || INWORLD_VOICE;
     const rate = opts.rate == null ? INWORLD_RATE : Number(opts.rate);
     const inputPitch = Number(opts.pitch);
     const pitch = Number.isFinite(inputPitch) ? Math.max(-12, Math.min(12, inputPitch)) : INWORLD_PITCH;
+    const cacheKey = `inworld|${INWORLD_MODEL}|${voice}|${rate}|${pitch}|${cleanText}`;
+    const cached = ttsPcmCache.get(cacheKey);
+    if (cached) {
+      return { buf: cached, provider, voice, rate, pitch, model: INWORLD_MODEL, cached: true };
+    }
+    const buf = await synthesizeInworld(cleanText, voice, rate, pitch);
+    if (buf.length && cleanText.length <= 400) cacheSetPcm(cacheKey, buf);
     return {
-      buf: await synthesizeInworld(text, voice, rate, pitch), provider, voice, rate, pitch,
+      buf, provider, voice, rate, pitch,
       model: INWORLD_MODEL,
+      cached: false,
     };
   }
   const voice = opts.voice || SAY_VOICE;
   const rate = opts.rate ?? SAY_RATE;
-  return { buf: await synthesizeSay(text, voice, rate), provider, voice, rate, pitch: 0 };
+  const cacheKey = `say|${voice}|${rate}|${cleanText}`;
+  const cached = ttsPcmCache.get(cacheKey);
+  if (cached) return { buf: cached, provider, voice, rate, pitch: 0, cached: true };
+  const buf = await synthesizeSay(cleanText, voice, rate);
+  if (buf.length && cleanText.length <= 400) cacheSetPcm(cacheKey, buf);
+  return { buf, provider, voice, rate, pitch: 0, cached: false };
 }
 
-function sshPlayChunk(file, chunk, onPlaying) {
-  return playPcm({ sshArgs: SSH, directory: AUDIO_DIR, file, pcm: chunk, sampleRate: PCM_RATE, onPlaying });
+async function prewarmQuickVoiceActions() {
+  if (!INWORLD_KEY || shuttingDown) return;
+  const voice = INWORLD_VOICE;
+  let warmed = 0;
+  for (const action of QUICK_VOICE_ACTIONS) {
+    if (shuttingDown || INWORLD_VOICE !== voice) return;
+    try {
+      await synthesize(action.reply, { provider: 'inworld', voice });
+      warmed++;
+    } catch (err) {
+      console.error(`prewarm (${action.id}):`, err.message || err);
+    }
+  }
+  if (warmed > 0) console.log(`prewarmed ${warmed} quick voice clips (${voice})`);
+}
+
+async function sshPlayChunk(file, chunk, onPlaying) {
+  const resolved = await resolveOrinSsh(5);
+  return playPcm({ sshArgs: resolved.args, directory: AUDIO_DIR, file, pcm: chunk, sampleRate: PCM_RATE, onPlaying });
 }
 
 async function playLocal(pcm) {
@@ -364,8 +451,11 @@ function parseLine(line) {
   if (m) addTurn('tts', m[1]);
 }
 
-function startTail() {
-  const child = spawn('ssh', [...SSH, `tail -n 5000 -F ${LOG}`], { stdio: ['ignore', 'pipe', 'pipe'] });
+async function startTail() {
+  if (shuttingDown) return;
+  const resolved = await resolveOrinSsh(5).catch(() => ({ args: SSH }));
+  if (shuttingDown) return;
+  const child = spawn('ssh', [...resolved.args, `tail -n 5000 -F ${LOG}`], { stdio: ['ignore', 'pipe', 'pipe'] });
   tailChild = child;
   let buf = '';
   child.stdout.on('data', (chunk) => {
@@ -385,12 +475,16 @@ function startTail() {
   child.on('exit', (code) => { connected = false; broadcast({ type: 'status', connected: false }); console.error('tail exited', code); if (!shuttingDown) setTimeout(startTail, 3000); });
 }
 
-const server = http.createServer(async (req, res) => {
+const handleRequest = async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
 
   if (url.pathname.startsWith('/head/')) {
     if (shuttingDown) return send(res, 503, { ok: false, error: { message: 'Bridge is shutting down' } });
     return handleHead(req, res, url);
+  }
+  if (url.pathname.startsWith('/posture/')) {
+    if (shuttingDown) return send(res, 503, { ok: false, error: { message: 'Bridge is shutting down' } });
+    return handlePosture(req, res, url);
   }
   if (url.pathname.startsWith('/face-follow/')) {
     if (shuttingDown) return send(res, 503, { ok: false, error: { message: 'Bridge is shutting down' } });
@@ -469,7 +563,14 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
-  if (url.pathname === '/health') return send(res, 200, { ok: true, connected, robotConnection: { jump: JUMP, target: TARGET, error: connectionError }, asr: history.asr.length, tts: history.tts.length, ttsProvider: DEFAULT_PROVIDER, ttsModel: INWORLD_MODEL, inworld: Boolean(INWORLD_KEY) });
+  if (url.pathname === '/quick-actions' && req.method === 'GET') {
+    return send(res, 200, {
+      ok: true,
+      actions: QUICK_VOICE_ACTIONS.map(({ id, label, prompt }) => ({ id, label, prompt })),
+    });
+  }
+
+  if (url.pathname === '/health') return send(res, 200, { ok: true, connected, robotConnection: { jump: JUMP, target: TARGET, route: activeSshRoute.route, label: activeSshRoute.label, error: connectionError }, asr: history.asr.length, tts: history.tts.length, ttsProvider: DEFAULT_PROVIDER, ttsModel: INWORLD_MODEL, inworld: Boolean(INWORLD_KEY), prewarmedClips: ttsPcmCache.size });
   if (url.pathname === '/transcript') return send(res, 200, { connected, ...history });
 
   if (url.pathname === '/events') {
@@ -496,7 +597,8 @@ const server = http.createServer(async (req, res) => {
 
   if (url.pathname === '/audio') {
     // Card-0 loopback: what hal_audio/agent route through the speaker path.
-    const child = spawn('ssh', [...SSH, 'arecord -D plughw:0,1 -f S16_LE -r 16000 -c 1 -t raw'], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const resolved = await resolveOrinSsh(5).catch(() => ({ args: SSH }));
+    const child = spawn('ssh', [...resolved.args, 'arecord -D plughw:0,1 -f S16_LE -r 16000 -c 1 -t raw'], { stdio: ['ignore', 'pipe', 'pipe'] });
     res.writeHead(200, {
       'Content-Type': 'audio/wav', 'Cache-Control': 'no-store',
       'Access-Control-Allow-Origin': '*', Connection: 'close',
@@ -529,6 +631,13 @@ const server = http.createServer(async (req, res) => {
     const file = url.pathname.endsWith('.css') ? 'luka-head-controls.css' : 'luka-head-panel.html';
     return readFile(`${HERE}${file}`).then((b) => send(res, 200, b.toString('utf8'), file.endsWith('.css') ? 'text/css' : 'text/html')).catch(() => send(res, 404, 'head asset missing'));
   }
+  if (url.pathname === '/posture-controls.js') {
+    return readFile(`${HERE}luka-posture-controls.js`).then((b) => send(res, 200, b.toString('utf8'), 'text/javascript')).catch(() => send(res, 404, 'posture controls missing'));
+  }
+  if (url.pathname === '/posture-panel.html' || url.pathname === '/posture-controls.css') {
+    const file = url.pathname.endsWith('.css') ? 'luka-posture-controls.css' : 'luka-posture-panel.html';
+    return readFile(`${HERE}${file}`).then((b) => send(res, 200, b.toString('utf8'), file.endsWith('.css') ? 'text/css' : 'text/html')).catch(() => send(res, 404, 'posture asset missing'));
+  }
   if (url.pathname === '/chat' || url.pathname === '/chat.html') {
     return readFile(`${HERE}lukachat.html`).then((b) => send(res, 200, b.toString('utf8'), 'text/html')).catch(() => send(res, 404, 'chat page missing'));
   }
@@ -536,11 +645,26 @@ const server = http.createServer(async (req, res) => {
     return readFile(`${HERE}${url.pathname.slice(1)}`).then((b) => send(res, 200, b.toString('utf8'), url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript')).catch(() => send(res, 404, 'chat asset missing'));
   }
   send(res, 404, { error: 'not found' });
-});
+};
+
+const server = http.createServer(handleRequest);
+let httpsServer = null;
+if (HTTPS_PORT > 0 && existsSync(TLS_CERT_PATH) && existsSync(TLS_KEY_PATH)) {
+  try {
+    const [cert, key] = await Promise.all([readFile(TLS_CERT_PATH), readFile(TLS_KEY_PATH)]);
+    httpsServer = https.createServer({ cert, key }, handleRequest);
+    httpsServer.listen(HTTPS_PORT, HOST_BIND, () => {
+      console.log(`luka bridge HTTPS on https://${HOST_BIND}:${HTTPS_PORT} (LAN mobile mic ready)`);
+    });
+  } catch (err) {
+    console.error('luka bridge HTTPS disabled:', err.message || err);
+  }
+}
 
 server.listen(PORT, HOST_BIND, () => {
   console.log(`luka bridge on http://${HOST_BIND}:${PORT} (ssh ${TARGET} via ${JUMP})`);
   startTail();
+  void prewarmQuickVoiceActions();
 });
 
 for (const signal of ['SIGINT', 'SIGTERM']) {
@@ -549,8 +673,11 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
     shuttingDown = true;
     await faceFollow.close();
     await head.close();
+    await posture.close();
     tailChild?.kill('SIGTERM');
     for (const client of clients) client.end();
+    httpsServer?.closeAllConnections?.();
+    httpsServer?.close();
     server.closeAllConnections();
     server.close(() => process.exit(0));
   });

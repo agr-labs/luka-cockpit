@@ -16,6 +16,11 @@ const controllerSetup = new ControllerSetup({
   onSetup() { controllerEdges.reset(); if (held === 'gamepad') void endTalk('gamepad', false); void setHeadRocker(false, 'Head control switched off during controller setup.'); },
 });
 
+function syncQuickChips(next = phase) {
+  const blocked = !ready || working.has(next) || Boolean(held) || micPending || next === 'listening' || next === 'arming';
+  for (const chip of document.querySelectorAll('.quick-chip')) chip.disabled = blocked;
+}
+
 function setPhase(next, text) {
   phase = next;
   $('status').textContent = text;
@@ -28,6 +33,7 @@ function setPhase(next, text) {
   $('speakAgain').hidden = !reply;
   $('speakAgain').disabled = working.has(next) || next === 'listening' || next === 'arming';
   $('sendText').disabled = working.has(next) || next === 'listening' || next === 'arming';
+  syncQuickChips(next);
   updateVoiceButtons();
   paginate();
 }
@@ -61,7 +67,7 @@ async function loadVoiceChoices() {
   try {
     const [data, profile] = await Promise.all([api('/voices?provider=inworld'), api('/voice-profile')]);
     voiceChoices = data.voices || [];
-    const male = voiceChoices.filter((voice) => /\bmale\b/i.test(voice.description));
+    const male = voiceChoices.filter((voice) => voice.gender === 'male' || /\bmale\b/i.test(voice.description));
     const other = voiceChoices.filter((voice) => !male.includes(voice));
     const groups = [['Male voices', male], ['More voices', other]].filter(([, voices]) => voices.length).map(([label, voices]) => {
       const group = document.createElement('optgroup'); group.label = label;
@@ -276,13 +282,37 @@ function togglePanel(id, open) {
   $('voiceToggle').setAttribute('aria-expanded', !$('voicePanel').hidden);
   $('controllerToggle').setAttribute('aria-expanded', !$('controllerPanel').hidden);
 }
-$('settingsToggle').onclick = () => { const open = $('settingsPanel').hidden; if (!$('headPanel').hidden) toggleHead(false); togglePanel('settingsPanel', open); };
+$('settingsToggle').onclick = () => { const open = $('settingsPanel').hidden; if (!$('headPanel').hidden) toggleHead(false); if ($('posturePanel') && !$('posturePanel').hidden) togglePosture(false); togglePanel('settingsPanel', open); };
 $('typeToggle').onclick = () => { togglePanel('textPanel', $('textPanel').hidden); if (!$('textPanel').hidden) $('textInput').focus(); };
 $('voiceToggle').onclick = () => { togglePanel('voicePanel', true); if (!voiceChoices.length) void loadVoiceChoices(); };
 $('controllerToggle').onclick = () => { void setHeadRocker(false, 'Head control switched off during controller setup.'); togglePanel('controllerPanel', true); };
+if ($('controllerGoMenu')) $('controllerGoMenu').onclick = () => { togglePanel('settingsPanel', true); $('headRockerEnabled')?.focus(); };
+if ($('controllerBadge')) $('controllerBadge').onclick = () => {
+  const { pad, profile } = controllerSetup;
+  if (!$('headPanel').hidden) toggleHead(false);
+  if ($('posturePanel') && !$('posturePanel').hidden) togglePosture(false);
+  if (!pad || profile?.buttons.talk === null || !headMappingReady(pad, profile)) {
+    void setHeadRocker(false, 'Head control switched off during controller setup.');
+    togglePanel('controllerPanel', $('controllerPanel').hidden);
+  } else {
+    togglePanel('settingsPanel', $('settingsPanel').hidden);
+  }
+};
 for (const button of document.querySelectorAll('[data-close]')) button.onclick = () => togglePanel(button.dataset.close, false);
+function togglePosture(open) {
+  if (!$('posturePanel')) return;
+  togglePanel('', false);
+  if (open && !$('headPanel').hidden) toggleHead(false);
+  $('posturePanel').hidden = !open;
+  $('postureToggle')?.setAttribute('aria-expanded', open);
+  if (open) void window.lukaPostureControls?.refresh?.();
+}
+if ($('postureToggle')) $('postureToggle').onclick = () => togglePosture(true);
+if ($('postureClose')) $('postureClose').onclick = () => togglePosture(false);
+if ($('postureBadge')) $('postureBadge').onclick = () => togglePosture(Boolean($('posturePanel')?.hidden));
 function toggleHead(open) {
   togglePanel('', false);
+  if (open && $('posturePanel') && !$('posturePanel').hidden) togglePosture(false);
   $('headPanel').hidden = !open;
   $('headToggle').setAttribute('aria-expanded', open);
   if (!open && !rockerEnabled && !$('headRelease')?.disabled) $('headRelease')?.click();
@@ -290,6 +320,14 @@ function toggleHead(open) {
 $('headToggle').onclick = () => toggleHead(true);
 $('headClose').onclick = () => toggleHead(false);
 $('textForm').onsubmit = (event) => { event.preventDefault(); const text = $('textInput').value.trim(); if (!text || working.has(phase) || held) return; togglePanel('textPanel', false); $('textInput').blur(); $('textInput').value = ''; runTurn({ text }); };
+for (const chip of document.querySelectorAll('.quick-chip')) {
+  chip.addEventListener('click', () => {
+    const prompt = chip.dataset.quickPrompt?.trim();
+    if (!prompt || !ready || working.has(phase) || held || micPending) return;
+    chip.blur();
+    void runTurn({ text: prompt });
+  });
+}
 $('cancel').onclick = cancel;
 $('speakAgain').onclick = async () => {
   if (!reply || working.has(phase) || held || micPending) return;
@@ -303,7 +341,7 @@ $('talk').addEventListener('pointercancel', () => endTalk('pointer', false));
 $('talk').addEventListener('lostpointercapture', () => endTalk('pointer', false));
 $('talk').addEventListener('contextmenu', (event) => event.preventDefault());
 window.addEventListener('keydown', (event) => {
-  if (event.code === 'Escape') { cancel(); togglePanel('', false); if (!$('headPanel').hidden) toggleHead(false); return; }
+  if (event.code === 'Escape') { cancel(); togglePanel('', false); if (!$('headPanel').hidden) toggleHead(false); if ($('posturePanel') && !$('posturePanel').hidden) togglePosture(false); return; }
   if (event.code !== 'Space' || /INPUT|TEXTAREA|SELECT/.test(event.target.tagName) || event.target.isContentEditable) return;
   if (event.target.closest?.('button') && event.target.id !== 'talk') return;
   event.preventDefault(); if (!event.repeat) beginTalk('keyboard');
@@ -328,8 +366,8 @@ async function refreshHealth() {
     $('connection').textContent = bridge.robotConnection?.error === 'authorization_rejected' ? 'Luka · SSH access needed' : ready ? bridge.connected ? 'Luka connected' : 'Reasoning ready · Luka offline' : 'Conversation unavailable';
     $('modelDetail').textContent = data.llms?.find((model) => model.name === $('model').value)?.model || '';
     updateVoiceProfile(profile);
-    if (phase === 'idle' && turns === 0) setPhase(phase, ready ? 'Hold to talk. Release to send your message to Luka.' : 'Check the reasoning bridge in Settings.');
-    else $('talk').disabled = !ready || working.has(phase) || (micPending && !held);
+    if (phase === 'idle' && turns === 0) setPhase(phase, ready ? 'Hold to talk, or tap a quick action below.' : 'Check the reasoning bridge in Settings.');
+    else { $('talk').disabled = !ready || working.has(phase) || (micPending && !held); syncQuickChips(); }
   } catch (error) { ready = false; $('connection').textContent = 'Conversation bridge offline'; if (!working.has(phase) && !held) setPhase('error', error.message); }
 }
 $('model').onchange = () => { $('modelDetail').textContent = healthData?.llms?.find((model) => model.name === $('model').value)?.model || ''; };
@@ -339,11 +377,35 @@ let gamepadId = null;
 let rockerEnabled = false, rockerPending = false, rockerGeneration = 0, rockerNeedsNeutral = true, rockerLastMoveAt = 0, rockerDirection = null;
 let faceFollowEnabled = false, faceFollowPending = false, faceFollowSession = null, faceFollowGeneration = 0;
 
+function syncControllerBadge() {
+  const badge = $('controllerBadge');
+  if (!badge) return;
+  const { pad, profile } = controllerSetup;
+  if (!pad) {
+    badge.dataset.state = 'waiting';
+    badge.textContent = '🎮 Wake 8BitDo';
+    return;
+  }
+  const name = is8BitDo(pad) ? '8BitDo' : 'Pad';
+  const mapped = profile?.buttons.talk !== null && headMappingReady(pad, profile);
+  if (!mapped) {
+    badge.dataset.state = 'setup';
+    badge.textContent = `🎮 ${name} · Quick Setup`;
+  } else if (rockerEnabled) {
+    badge.dataset.state = 'live';
+    badge.textContent = `🎮 ${name} · Talk + Head LIVE`;
+  } else {
+    badge.dataset.state = 'ready';
+    badge.textContent = `🎮 ${name} · Talk Ready`;
+  }
+}
+
 function updateModeIndicator() {
   const active = faceFollowEnabled ? 'face on' : rockerEnabled ? 'head on' : '';
   $('settingsToggle').textContent = active ? `Menu · ${active}` : 'Menu';
   $('settingsToggle').title = faceFollowEnabled ? 'Face following is on' : rockerEnabled ? 'Controller head control is on' : '';
   $('headToggle').textContent = rockerEnabled ? 'Head movement · rocker on' : 'Head movement';
+  syncControllerBadge();
 }
 
 async function setHeadRocker(enabled, reason = '') {
@@ -508,7 +570,7 @@ function controllerTalkPrompt() {
 }
 
 function controllerPanelsOpen() {
-  return ['settingsPanel', 'textPanel', 'voicePanel', 'controllerPanel', 'headPanel'].some((id) => !$(id).hidden);
+  return ['settingsPanel', 'textPanel', 'voicePanel', 'controllerPanel', 'headPanel', 'posturePanel'].some((id) => $(id) && !$(id).hidden);
 }
 
 function updateControllerHints() {
@@ -522,6 +584,7 @@ function updateControllerHints() {
     if (!rockerEnabled && !rockerPending) $('headRockerStatus').textContent = headMappingReady(pad, profile) ? 'Off · enable when ready; check your head hold button in Controller setup.' : 'Off · assign the head hold button and calibrate the right stick in Controller setup.';
   }
   if (['idle', 'error'].includes(phase)) $('talkLabel').textContent = controllerTalkPrompt();
+  syncControllerBadge();
 }
 
 function rockerJog(pad, now) {
@@ -596,10 +659,12 @@ function gamepadLoop() {
     }
     if (actions.pressed.menu) {
       if (!$('headPanel').hidden) toggleHead(false);
+      if ($('posturePanel') && !$('posturePanel').hidden) togglePosture(false);
       togglePanel('settingsPanel', $('settingsPanel').hidden);
     } else if (actions.pressed.back) {
       if (held || micPending || ['arming', 'listening', 'transcribing', 'thinking'].includes(phase)) cancel();
       if (!$('headPanel').hidden) toggleHead(false);
+      if ($('posturePanel') && !$('posturePanel').hidden) togglePosture(false);
       togglePanel('', false);
     } else if (!controllerPanelsOpen()) {
       if (actions.pressed.talk) void beginTalk('gamepad');

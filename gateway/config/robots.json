@@ -56,7 +56,7 @@
         ]
       },
       "options": {
-        "host": "192.168.80.22",
+        "host": "192.168.1.46",
         "port": 56322,
         "actionHz": 0.2,
         "jointsHz": 5
@@ -70,6 +70,38 @@
         "frame": "neck",
         "note": "ROS 2 topic only; no bridge is reachable from the Wi-Fi interface, so no frames are expected until one exists."
       }
+    },
+    {
+      "id": "luka-seated",
+      "label": "Luka (Seated Ground Init)",
+      "adapter": "aimdk",
+      "physical": true,
+      "configuration": "grounded",
+      "profile": {
+        "name": "seated-ground",
+        "label": "Seated ground bring-up profile",
+        "suspension": "none (seated on chair)",
+        "feet": "planted flat on floor",
+        "rig": "physical factory E-Stop in operator hand",
+        "locomotion": "locked",
+        "armControl": "upper-body servo after stand/seated init",
+        "motionSchema": "protocol-gated (config/luka-posture-protocol.json)",
+        "controller": "Steadwell Seated-Init Controller",
+        "locks": [
+          {
+            "capability": "base.velocity",
+            "reason": "walking locomotion remains locked in the seated-ground bring-up profile; only seated initialization, stand-up, and sit-down transitions are in scope"
+          }
+        ]
+      },
+      "options": {
+        "host": "192.168.1.46",
+        "port": 56322,
+        "actionHz": 0.2,
+        "jointsHz": 5
+      },
+      "notes": "Seated-to-stand bring-up profile. Walking velocity remains locked. Physical posture transitions run through the dedicated Orin SSH posture worker (gateway/lib/posture-control.mjs) gated by LUKA_ALLOW_POSTURE_WRITE=1 and config/luka-posture-protocol.json.",
+      "lidar": null
     },
     {
       "id": "luka-ros2",

@@ -6,6 +6,8 @@
 // enforce the polling budget and to keep the write surface closed.
 
 import http from 'node:http';
+import https from 'node:https';
+import { existsSync } from 'node:fs';
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,9 +15,12 @@ import { handleSimApi } from './src/sim-api.mjs';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 const PORT = Number(process.env.PORT || 8787);
+const HTTPS_PORT = Number(process.env.HTTPS_PORT ?? 8789);
 const HOST = process.env.HOST || '127.0.0.1';
-const ROBOT_HOST = process.env.A2_HOST || '192.168.4.136';
+const ROBOT_HOST = process.env.A2_HOST || '192.168.1.46';
 const ROBOT_PORT = Number(process.env.A2_PORT || 56322);
+const TLS_CERT_PATH = process.env.LUKA_TLS_CERT || join(ROOT, '.secrets', 'lan-tls.crt');
+const TLS_KEY_PATH = process.env.LUKA_TLS_KEY || join(ROOT, '.secrets', 'lan-tls.key');
 
 // Only these methods may cross the proxy. GetAction is a read-only query.
 // SetAction / locomotion commands are deliberately absent.
@@ -53,6 +58,7 @@ const MIME = {
   '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
@@ -92,7 +98,7 @@ async function robotRpc(method, body) {
   return { status: res.status, json };
 }
 
-const server = http.createServer(async (req, res) => {
+const handleRequest = async (req, res) => {
   cors(res);
   if (req.method === 'OPTIONS') { res.writeHead(204).end(); return; }
 
@@ -301,7 +307,21 @@ const server = http.createServer(async (req, res) => {
   } catch {
     res.writeHead(404, { 'Content-Type': 'text/plain' }).end('not found');
   }
-});
+};
+
+const server = http.createServer(handleRequest);
+let httpsServer = null;
+if (HTTPS_PORT > 0 && existsSync(TLS_CERT_PATH) && existsSync(TLS_KEY_PATH)) {
+  try {
+    const [cert, key] = await Promise.all([readFile(TLS_CERT_PATH), readFile(TLS_KEY_PATH)]);
+    httpsServer = https.createServer({ cert, key }, handleRequest);
+    httpsServer.listen(HTTPS_PORT, HOST, () => {
+      console.log(`  LAN HTTPS hub      →  https://${HOST}:${HTTPS_PORT}/ (mobile mic + webcam ready)`);
+    });
+  } catch (err) {
+    console.error('  HTTPS listener disabled:', err.message || err);
+  }
+}
 
 server.listen(PORT, HOST, () => {
   console.log(`\n  Steadwell hub      →  http://${HOST}:${PORT}/`);
@@ -313,5 +333,8 @@ server.listen(PORT, HOST, () => {
 });
 
 for (const sig of ['SIGINT', 'SIGTERM']) {
-  process.on(sig, () => { server.close(() => process.exit(0)); });
+  process.on(sig, () => {
+    httpsServer?.close();
+    server.close(() => process.exit(0));
+  });
 }

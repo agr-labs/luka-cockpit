@@ -1,0 +1,102 @@
+<section class="card posture-card" id="posture-controls" aria-labelledby="postureTitle">
+  <div class="card-head posture-card-head">
+    <div class="posture-title-group">
+      <h2 id="postureTitle">Seated Init &amp; Stand</h2>
+      <span class="chip" id="postureStanceChip" data-stance="unknown">checking…</span>
+    </div>
+    <div class="posture-mode-switch" role="group" aria-label="Target mode">
+      <button type="button" id="postureModeHw" class="small" aria-pressed="true">Hardware · Luka</button>
+      <button type="button" id="postureModeSim" class="small ghost" aria-pressed="false">Simulator · Dry-Run</button>
+    </div>
+  </div>
+
+  <div id="postureLatchBanner" class="posture-latch-banner" hidden>
+    <strong>SOFTWARE STOP LATCHED</strong> — Gateway posture lease revoked. Physical factory E-Stop remains the only certified stop.
+    <button type="button" id="postureRearm" class="small">Clear latch (rearm)</button>
+  </div>
+
+  <div class="posture-telemetry-grid">
+    <div class="posture-metric">
+      <span class="posture-metric-label">Physical Stance &amp; Encoders</span>
+      <strong id="postureAngles">Hip — · Knee —</strong>
+      <div class="posture-progress-track" aria-label="Stand progress">
+        <div id="postureProgressBar" class="posture-progress-fill" style="width:0%"></div>
+      </div>
+      <small id="postureStanceReason" class="muted">Waiting for leg joint feedback…</small>
+    </div>
+    <div class="posture-metric">
+      <span class="posture-metric-label">MC Action &amp; Init Mode</span>
+      <strong id="postureAction">—</strong>
+      <small id="postureInitMode" class="muted">Init state: —</small>
+    </div>
+    <div class="posture-metric">
+      <span class="posture-metric-label">SM &amp; Battery</span>
+      <strong id="postureBattery">—</strong>
+      <small id="postureSmState" class="muted">SM: —</small>
+    </div>
+    <div class="posture-metric">
+      <span class="posture-metric-label">Authority &amp; Write Gate</span>
+      <strong id="postureGateStatus">—</strong>
+      <small id="postureRouteLabel" class="muted">Route: —</small>
+    </div>
+  </div>
+
+  <div id="postureBlockers" class="posture-blockers" hidden></div>
+
+  <div class="posture-step-box">
+    <div class="posture-lease-bar">
+      <button type="button" id="postureAcquire" class="small" disabled>Acquire posture lease</button>
+      <button type="button" id="postureRelease" class="small ghost" disabled>Release lease</button>
+      <span id="postureLeaseLabel" class="muted" style="font-size:11px">No active lease</span>
+    </div>
+
+    <div class="posture-checks">
+      <label class="posture-check">
+        <input type="checkbox" id="postureCheckEstop">
+        <span>Physical factory E-Stop is in my hand</span>
+      </label>
+      <label class="posture-check">
+        <input type="checkbox" id="postureCheckClearance">
+        <span>1.5 m front clearance &amp; feet planted flat on floor</span>
+      </label>
+    </div>
+
+    <div class="posture-actions-grid">
+      <button type="button" id="postureInitBtn" class="posture-btn primary" disabled>
+        1. Initialize Seated
+      </button>
+      <button type="button" id="postureSeatedServoBtn" class="posture-btn ghost" disabled title="Enable upper-body head/arm servo while remaining safely seated">
+        Seated Upper Servo
+      </button>
+      <button type="button" id="postureHoldStandBtn" class="posture-btn stand-hold" disabled>
+        <span class="hold-fill" id="postureHoldFill"></span>
+        <span class="hold-label" id="postureHoldLabel">2. Hold 1.2s to Stand Up</span>
+      </button>
+      <button type="button" id="postureStandingServoBtn" class="posture-btn" disabled>
+        3. Enable Demo Servo
+      </button>
+    </div>
+
+    <div class="posture-sit-bar">
+      <label class="posture-check">
+        <input type="checkbox" id="postureCheckChair">
+        <span>Chair positioned squarely behind Luka</span>
+      </label>
+      <div class="posture-sit-buttons">
+        <button type="button" id="postureBalancedStandBtn" class="small ghost" disabled>Balanced Stand</button>
+        <button type="button" id="postureSitBtn" class="small" disabled>4. Sit Down</button>
+        <button type="button" id="posturePassiveBtn" class="small ghost" disabled title="Only permitted after encoders confirm Luka is seated">Seated Passive Standby</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="posture-footer">
+    <div class="posture-messages">
+      <p id="postureMessage" class="audio-note" role="status" aria-live="polite" style="margin:0">Connecting to posture controller…</p>
+      <p id="postureError" class="head-error" role="alert" hidden style="margin:4px 0 0"></p>
+    </div>
+    <button type="button" id="postureStopBtn" class="posture-stop-btn" title="Unverified software stop — revokes lease and blocks gateway commands. Use physical factory E-Stop for emergencies.">
+      SOFTWARE STOP
+    </button>
+  </div>
+</section>

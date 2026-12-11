@@ -11,6 +11,7 @@
     "face-follow:setup": "sh tools/setup-face-follow.sh",
     "test": "node --test gateway/test/*.test.mjs",
     "test:head": "python3 -B tools/test_luka_head_worker.py",
+    "test:posture": "python3 -B tools/test_luka_posture_worker.py",
     "test:controller": "node --test tools/lukachat-controller.test.mjs",
     "test:chat": "python3 -B tools/test_luka_chat_asr.py",
     "test:playback": "python3 -B tools/test_luka_playback.py",

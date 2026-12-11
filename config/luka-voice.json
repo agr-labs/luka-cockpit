@@ -1,9 +1,9 @@
 {
-  "id": "luka-ashley-v1",
+  "id": "luka-grayson-v1",
   "provider": "inworld",
   "model": "inworld-tts-2",
-  "voice": "Ashley",
-  "rate": 0.90,
-  "pitch": -2,
+  "voice": "Grayson",
+  "rate": 0.92,
+  "pitch": -1,
   "pitchUnit": "semitones"
 }

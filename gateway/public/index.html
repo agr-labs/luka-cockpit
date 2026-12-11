@@ -18,6 +18,7 @@
   <div class="top-right">
     <span id="gwMeta" class="meta">connecting…</span>
     <a id="twinLink" class="tag" href="http://127.0.0.1:8787/" title="Digital twin — cockpit server on :8787">twin</a>
+    <a id="chatCtrlLink" class="tag" href="http://127.0.0.1:8791/chat" title="LukaChat + Seated Init &amp; Stand Controller">lukachat + stand</a>
     <a class="tag" href="./voice.html">voice</a>
     <a id="audioLink" class="tag" href="http://127.0.0.1:8790/">audio</a>
     <a class="tag" href="./lidar.html">lidar space</a>
@@ -130,6 +131,6 @@
 </main>
 
 <script type="module" src="./console.js"></script>
-<script>addEventListener("DOMContentLoaded",()=>{const a=document.getElementById("audioLink"); if(a) a.href=`http://${location.hostname}:8790/`;});</script>
+<script>addEventListener("DOMContentLoaded",()=>{const a=document.getElementById("audioLink"); if(a) a.href=`${location.protocol}//${location.hostname}:${location.protocol==="https:"?8792:8791}/`; const c=document.getElementById("chatCtrlLink"); if(c) c.href=`${location.protocol}//${location.hostname}:${location.protocol==="https:"?8792:8791}/chat`;});</script>
 </body>
 </html>

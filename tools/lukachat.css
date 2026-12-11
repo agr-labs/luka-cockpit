@@ -14,8 +14,20 @@ a { color: #a8dfc7; text-decoration: none; }
 .wordmark > span:last-child { font-weight: 400; color: #94aca5; }
 .brand-mark { display: grid; place-items: center; background: #a8dfc7; color: #152620; width: 32px; height: 32px; border-radius: 10px; margin-right: 10px; font-size: 20px; }
 .connection { font-size: 12px; color: var(--muted); flex: 1; }
-.header-actions { display: flex; gap: 8px; }
+.header-actions { display: flex; gap: 8px; align-items: center; }
 .header-actions button { background: transparent; font-size: 12px; min-height: 36px; }
+.header-actions .controller-badge { border-radius: 999px; padding: 6px 12px; font-weight: 500; border-color: #2b3e45; background: #121d24; color: #b7ccc5; }
+.header-actions .controller-badge[data-state="setup"] { border-color: #d6a25e; background: #261e14; color: #f4cb92; }
+.header-actions .controller-badge[data-state="ready"] { border-color: #467868; background: #132622; color: #bcead6; }
+.header-actions .controller-badge[data-state="live"] { border-color: #6fd9ad; background: #18382d; color: #eafff5; }
+.header-actions .controller-badge[data-state="latched"] { border-color: #d65e68; background: #3b151a; color: #ffd7db; }
+.posture-panel { width: min(540px,calc(100vw - 24px)); max-height: calc(100dvh - 104px); overflow-y: auto; }
+.posture-panel .card { border: 0; background: transparent; padding: 0; }
+.posture-panel .card-head h2 { display: none; }
+.wizard-bar { display: flex; gap: 8px; flex-wrap: wrap; }
+.wizard-btn { flex: 1 1 auto; min-height: 38px; padding: 8px 12px; font-size: 12px; font-weight: 600; border-color: #4f9e80; background: #163029; color: #d6f7e8; }
+.wizard-btn:hover:not(:disabled) { background: #1f443a; }
+.wizard-menu-btn { flex: 0 0 auto; min-height: 38px; padding: 8px 12px; font-size: 12px; font-weight: 600; border-color: #a8dfc7; background: #a8dfc7; color: #10251c; }
 #headToggle { display: none; }
 .workspace { display: grid; grid-template-columns: minmax(0,1fr); min-height: 0; gap: 18px; padding: 22px 28px 0; width: min(100%,1100px); margin: 0 auto; }
 .conversation { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: linear-gradient(135deg,#14212a 0%,#111b21 80%); border: 1px solid #26353c; border-radius: 22px; padding: 24px 30px 18px; }
@@ -53,13 +65,17 @@ a { color: #a8dfc7; text-decoration: none; }
 .head-panel .head-pad button span { font-size: 20px; }
 .head-panel .audio-note, .head-panel .muted { font-size: 10px; color: var(--muted); line-height: 1.5; }
 .head-panel #headMessage { min-height: 30px; }
-.talk-footer { display: flex; gap: 20px; align-items: center; justify-content: center; padding: 20px 28px 16px; }
-.talk-center { width: min(530px,100%); min-width: 0; }
-.talk-button { width: 100%; min-height: 68px; border-radius: 20px; border-color: #a8dfc7; background: #a8dfc7; color: #10251c; font-weight: 700; font-size: 18px; display: flex; justify-content: center; gap: 12px; align-items: center; user-select: none; -webkit-user-select: none; touch-action: none; -webkit-touch-callout: none; }
+.talk-footer { display: flex; gap: 20px; align-items: center; justify-content: center; padding: 14px 28px 16px; }
+.talk-center { width: min(680px,100%); min-width: 0; }
+.quick-actions { display: flex; gap: 6px; justify-content: center; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding: 0 2px 10px; }
+.quick-actions::-webkit-scrollbar { display: none; }
+.quick-chip { flex: 0 0 auto; min-height: 32px; padding: 5px 11px; border-radius: 999px; border: 1px solid #2b4246; background: #132129; color: #cce5dc; font-size: 12px; font-weight: 500; white-space: nowrap; transition: background .15s,border-color .15s,color .15s; }
+.quick-chip:hover:not(:disabled) { background: #1d333c; border-color: #69b899; color: #eef7f3; }
+.talk-button { width: min(530px,100%); margin: 0 auto; min-height: 68px; border-radius: 20px; border-color: #a8dfc7; background: #a8dfc7; color: #10251c; font-weight: 700; font-size: 18px; display: flex; justify-content: center; gap: 12px; align-items: center; user-select: none; -webkit-user-select: none; touch-action: none; -webkit-touch-callout: none; }
 .talk-button:hover:not(:disabled) { background: #c1efd9; }
 .talk-button[data-state="listening"] { background: #f0b295; border-color: #f0b295; color: #301b15; }
 .mic-symbol { font-size: 12px; }
-.talk-hint { display: flex; justify-content: space-between; gap: 10px; font-size: 10px; color: var(--muted); padding: 8px 4px 0; }
+.talk-hint { width: min(530px,100%); margin: 0 auto; display: flex; justify-content: space-between; gap: 10px; font-size: 10px; color: var(--muted); padding: 8px 4px 0; }
 .secondary-action { font-size: 12px; background: transparent; min-width: 64px; }
 body[data-controller="connected"] .talk-button { min-height: 44px; width: fit-content; min-width: 200px; margin: 0 auto; padding: 10px 24px; font-size: 14px; border-radius: 14px; }
 body[data-controller="connected"] .talk-footer { padding-top: 12px; padding-bottom: 10px; }
@@ -125,7 +141,8 @@ body[data-controller="connected"] #micSource, body[data-controller="connected"] 
   .question { margin-bottom: 14px; padding-bottom: 12px; }
   .reply-text { font-size: clamp(19px,4vw,26px); line-height: 1.5; }
   .head-panel { top: 74px; right: 12px; background: #101920; border-radius: 20px; }
-  .talk-footer { padding: 14px 12px 12px; gap: 8px; }
+  .talk-footer { padding: 10px 12px 12px; gap: 8px; }
+  .quick-actions { justify-content: flex-start; padding-bottom: 8px; }
   .talk-button { min-height: 62px; border-radius: 17px; font-size: 17px; }
   .talk-hint { font-size: 9px; }
   .secondary-action { min-width: 45px; padding: 8px; font-size: 11px; }
@@ -145,7 +162,9 @@ body[data-controller="connected"] #micSource, body[data-controller="connected"] 
   .controller-bindings { font-size: 11px; gap: 5px 10px; }
   #voicePanel { top: 12px; right: 12px; padding: 16px; gap: 8px; }
   .app-header { padding-top: 8px; padding-bottom: 8px; }
-  .talk-footer { padding-top: 10px; padding-bottom: 8px; }
+  .talk-footer { padding-top: 6px; padding-bottom: 8px; }
+  .quick-actions { padding-bottom: 6px; }
+  .quick-chip { min-height: 28px; padding: 3px 9px; font-size: 11px; }
   .talk-button { min-height: 48px; }
   .conversation { padding-top: 14px; }
   .conversation-top { margin-bottom: 10px; }

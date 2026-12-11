@@ -29,9 +29,9 @@ const FINGERS = ['thumb', 'index', 'middle', 'ring', 'pinky'];
 // can infer Luka's real standing pose.
 const POSTURES = {
   relax: { hip_pitch: 0, tarsus: 0, toe_pitch: 0, hip_roll: 0 },
-  stand: { hip_pitch: -0.12, tarsus: 0.24, toe_pitch: -0.12, hip_roll: 0 },
+  stand: { hip_pitch: -0.084, tarsus: 0.253, toe_pitch: -0.168, hip_roll: 0 },
   crouch: { hip_pitch: -0.55, tarsus: 0.95, toe_pitch: -0.35, hip_roll: 0 },
-  sit: { hip_pitch: -1.15, tarsus: 1.75, toe_pitch: -0.55, hip_roll: 0 },
+  sit: { hip_pitch: -0.884, tarsus: 1.37, toe_pitch: -0.12, hip_roll: 0 },
 };
 
 const SLEW = {

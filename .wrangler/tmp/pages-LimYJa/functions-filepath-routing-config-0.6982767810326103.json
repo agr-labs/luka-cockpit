@@ -33,6 +33,30 @@
       ]
     },
     {
+      "routePath": "/api/game",
+      "mountPath": "/api",
+      "method": "GET",
+      "module": [
+        "api/game.js:onRequestGet"
+      ]
+    },
+    {
+      "routePath": "/api/game",
+      "mountPath": "/api",
+      "method": "OPTIONS",
+      "module": [
+        "api/game.js:onRequestOptions"
+      ]
+    },
+    {
+      "routePath": "/api/game",
+      "mountPath": "/api",
+      "method": "POST",
+      "module": [
+        "api/game.js:onRequestPost"
+      ]
+    },
+    {
       "routePath": "/api/metrics",
       "mountPath": "/api",
       "method": "OPTIONS",

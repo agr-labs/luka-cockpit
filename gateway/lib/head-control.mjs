@@ -13,8 +13,9 @@ const JOGS = { left: ['yaw', STEP], right: ['yaw', -STEP], up: ['pitch', -STEP],
 const shellQuote = (value) => `'${value.replace(/'/g, "'\\''")}'`;
 
 export class SshHeadTransport {
-  constructor({ sshArgs, workerPath = new URL('../../tools/luka-head-worker.py', import.meta.url) }) {
+  constructor({ sshArgs, resolveSsh, workerPath = new URL('../../tools/luka-head-worker.py', import.meta.url) }) {
     this.sshArgs = sshArgs;
+    this.resolveSsh = resolveSsh || null;
     this.workerPath = workerPath;
     this.child = null;
     this.starting = null;
@@ -28,8 +29,11 @@ export class SshHeadTransport {
     if (this.child) return;
     if (this.starting) return this.starting;
     this.starting = (async () => {
-      const source = await readFile(this.workerPath, 'utf8');
-      const child = spawn('ssh', [...this.sshArgs, `python3 -u -c ${shellQuote(source)}`], { stdio: ['pipe', 'pipe', 'pipe'] });
+      const [source, activeSshArgs] = await Promise.all([
+        readFile(this.workerPath, 'utf8'),
+        this.resolveSsh ? this.resolveSsh().then((r) => r.args) : Promise.resolve(this.sshArgs),
+      ]);
+      const child = spawn('ssh', [...activeSshArgs, `python3 -u -c ${shellQuote(source)}`], { stdio: ['pipe', 'pipe', 'pipe'] });
       this.child = child;
       let buffer = '', stderr = '';
       const fail = (error) => {

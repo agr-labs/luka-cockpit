@@ -17,7 +17,7 @@ export function createChatProxy({ base = process.env.LUKA_REASONING_URL || 'http
       if (req.method === 'GET' && url.pathname === '/chat/status') {
         const response = await fetchImpl(`${base}/health`, { signal: AbortSignal.any([abort.signal, AbortSignal.timeout(5000)]) });
         const data = await response.json();
-        return send(response.status, { asr: data.asr, llms: data.llms?.map(({ name, label, model, ready, note }) => ({ name, label, model, ready, note })), defaultLlm: data.llm_default });
+        return send(response.status, { asr: data.asr, llms: data.llms?.map(({ name, label, model, ready, note }) => ({ name, label, model, ready, note })), defaultLlm: data.defaultLlm ?? data.llm_default });
       }
       if (req.method !== 'POST' || !['/chat/transcribe', '/chat/reason'].includes(url.pathname)) return send(404, { error: 'Chat route not found' });
       const type = req.headers['content-type']?.split(';')[0].trim();

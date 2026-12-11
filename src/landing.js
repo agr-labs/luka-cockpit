@@ -408,9 +408,10 @@ function initReelShowcase() {
 function resolveServiceUrls() {
   const proto = location.protocol === 'https:' ? 'https:' : 'http:';
   const host = location.hostname || '127.0.0.1';
+  const bridgePort = location.protocol === 'https:' ? '8792' : '8791';
   const origins = {
     gateway: `${proto}//${host}:8788`,
-    bridge: `${proto}//${host}:8791`,
+    bridge: `${proto}//${host}:${bridgePort}`,
   };
 
   document.querySelectorAll('a[data-service]').forEach((link) => {
@@ -420,7 +421,7 @@ function resolveServiceUrls() {
       link.href = `${origins[svc]}${path}`;
       const endpointEl = link.querySelector('[data-endpoint]');
       if (endpointEl) {
-        const port = svc === 'gateway' ? ':8788' : ':8791';
+        const port = svc === 'gateway' ? ':8788' : `:${bridgePort}`;
         endpointEl.textContent = `${port}${path}`;
       }
     }

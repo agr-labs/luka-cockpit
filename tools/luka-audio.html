@@ -7,6 +7,7 @@
 <title>Luka Audio + Transcript</title>
 <link rel="stylesheet" href="/console.css">
 <link rel="stylesheet" href="/head-controls.css">
+<link rel="stylesheet" href="/posture-controls.css">
 <style>
   main.audio-wrap {
     display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: none; gap: 14px;
@@ -48,8 +49,9 @@
     <span class="tag">agent tap</span>
   </div>
   <div class="top-right">
-    <a class="tag" id="gwLink" href="http://127.0.0.1:8788/">gateway console</a>
-    <a class="tag" id="voiceLink" href="http://127.0.0.1:8788/voice.html">voice</a>
+    <a class="tag" id="gwLink" href="http://127.0.0.1:8798/">gateway console</a>
+    <a class="tag" id="voiceLink" href="http://127.0.0.1:8798/voice.html">voice</a>
+    <a class="tag" href="#posture-controls">seated init &amp; stand</a>
     <a class="tag" href="#head-controls">head controls</a>
     <a class="tag" href="/chat">LukaChat</a>
     <a class="tag" href="http://127.0.0.1:8787/">twin</a>
@@ -99,6 +101,7 @@
     </div>
   </section>
 
+  <div id="postureMount"></div>
   <div id="headMount"></div>
 
   <div class="audio-grid">
@@ -276,6 +279,7 @@ $('sayText').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btnS
 load(); connectSse(); loadVoices();
 </script>
 <script type="module" src="/head-controls.js"></script>
-<script>for (const [id, path] of [["gwLink","/"],["voiceLink","/voice.html"]]) { const a=document.getElementById(id); if(a) a.href=`http://${location.hostname}:8788${path}`; }</script>
+<script type="module" src="/posture-controls.js"></script>
+<script>for (const [id, path] of [["gwLink","/"],["voiceLink","/voice.html"]]) { const a=document.getElementById(id); if(a) a.href=`http://${location.hostname}:8798${path}`; }</script>
 </body>
 </html>

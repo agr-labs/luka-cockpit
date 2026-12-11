@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "verified": false,
+  "verificationNote": "Run tools/extract-aimmaster-stand-seq.sh on Robot-A2-B-A-00716 (192.168.88.88) to confirm AimMaster's exact ControlSource and transition trace from Luka's logs before setting verified: true.",
+  "minBatteryPct": 30,
+  "transport": "aimdk_rpc",
+  "controlSource": "ControlSource_MANUAL",
+  "mqttTopic": null,
+  "actions": {
+    "passiveStandby": "DEFAULT",
+    "seatedUpperServo": "PASSIVE_UPPER_BODY_JOINT_SERVO",
+    "standPrep": null,
+    "standUp": "RL_STAND_UP",
+    "balancedStand": "RL_LOCOMOTION_DEFAULT",
+    "standingUpperServo": "RL_LOCOMOTION_ARM_EXT_JOINT_SERVO",
+    "sitDown": "RL_SIT_DOWN"
+  },
+  "kinematics": {
+    "seatedHipMaxRad": -0.50,
+    "seatedKneeMinRad": 0.90,
+    "standingHipRangeRad": [-0.32, 0.15],
+    "standingKneeRangeRad": [0.05, 0.55],
+    "maxLegAsymmetryRad": 0.40,
+    "maxStationarySpeedRadS": 0.15
+  }
+}

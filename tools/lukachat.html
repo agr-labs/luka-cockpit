@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#0b1116">
   <title>LukaChat</title>
   <link rel="stylesheet" href="/head-controls.css">
+  <link rel="stylesheet" href="/posture-controls.css">
   <link rel="stylesheet" href="/lukachat.css">
 </head>
 <body>
@@ -13,7 +14,7 @@
   <header class="app-header">
     <a class="wordmark" href="/chat" aria-label="LukaChat home"><span class="brand-mark" aria-hidden="true">L</span>Luka<span>Chat</span></a>
     <span class="connection" id="connection">Connecting…</span>
-    <div class="header-actions"><button id="settingsToggle" type="button" aria-expanded="false" aria-controls="settingsPanel">Menu</button></div>
+    <div class="header-actions"><button id="postureBadge" class="controller-badge posture-badge" type="button" data-state="offline" title="Seated Initialization &amp; Stand Controller">🪑 Stand · Init</button><button id="controllerBadge" class="controller-badge" type="button" data-state="waiting" title="8BitDo controller status &amp; setup">🎮 Wake 8BitDo</button><button id="settingsToggle" type="button" aria-expanded="false" aria-controls="settingsPanel">Menu</button></div>
   </header>
   <main class="workspace">
     <section class="conversation" aria-label="Conversation with Luka">
@@ -27,6 +28,14 @@
   </main>
   <footer class="talk-footer">
     <div class="talk-center">
+      <div class="quick-actions" id="quickActions" role="group" aria-label="Quick voice actions">
+        <button type="button" class="quick-chip" data-quick-prompt="Hey Luka, introduce yourself to everyone here." disabled>👋 Intro</button>
+        <button type="button" class="quick-chip" data-quick-prompt="Welcome our guests to the live demo." disabled>🤝 Greet Room</button>
+        <button type="button" class="quick-chip" data-quick-prompt="What can you do right now?" disabled>⚡ Capabilities</button>
+        <button type="button" class="quick-chip" data-quick-prompt="How do Steadwell VITA and Trellis power you?" disabled>🧠 VITA &amp; Trellis</button>
+        <button type="button" class="quick-chip" data-quick-prompt="Luka, give me a quick system status check." disabled>📡 Status Check</button>
+        <button type="button" class="quick-chip" data-quick-prompt="Tell us a quick robot joke." disabled>😄 Robot Joke</button>
+      </div>
       <button id="talk" class="talk-button" type="button" disabled aria-label="Hold to talk to Luka"><span class="mic-symbol" aria-hidden="true">●</span><span id="talkLabel">Hold to talk</span><span id="holdTime"></span></button>
       <div class="talk-hint"><span id="micSource">Your device microphone</span><span id="shortcut">Hold Space, or press and hold</span><span id="micLevel" aria-hidden="true"><i></i></span></div>
     </div>
@@ -35,7 +44,7 @@
 </div>
 <section class="overlay-panel" id="settingsPanel" hidden aria-label="Conversation settings">
   <div class="panel-title"><h2>LukaChat menu</h2><button type="button" data-close="settingsPanel" aria-label="Close menu">×</button></div>
-  <div class="menu-tools"><button id="headToggle" type="button" aria-expanded="false" aria-controls="headPanel">Head movement</button><button id="typeToggle" type="button" aria-controls="textPanel" aria-expanded="false">Type a message</button><button id="controllerToggle" type="button" aria-controls="controllerPanel" aria-expanded="false">Controller setup</button></div>
+  <div class="menu-tools"><button id="postureToggle" type="button" aria-expanded="false" aria-controls="posturePanel">Seated Init &amp; Stand</button><button id="headToggle" type="button" aria-expanded="false" aria-controls="headPanel">Head movement</button><button id="typeToggle" type="button" aria-controls="textPanel" aria-expanded="false">Type a message</button><button id="controllerToggle" type="button" aria-controls="controllerPanel" aria-expanded="false">Controller setup</button></div>
   <label for="model">Reasoning</label><select id="model"></select>
   <p id="modelDetail" class="subtle"></p>
   <span id="modelUsed" class="subtle"></span>
@@ -52,7 +61,8 @@
 </section>
 <section class="overlay-panel controller-panel" id="controllerPanel" hidden aria-label="Controller setup">
   <div class="panel-title"><h2 id="controllerTitle">Controller setup</h2><button type="button" data-close="controllerPanel" aria-label="Close controller setup">×</button></div>
-  <small id="controllerIdentity" class="subtle">Press a controller button to connect it to this page.</small>
+  <small id="controllerIdentity" class="subtle">Wake your 8BitDo (press Home), then click this page and press any button.</small>
+  <div class="wizard-bar"><button id="controllerWizard" class="wizard-btn" type="button" disabled>Guided 8BitDo Setup (Talk → Head Hold → Right Stick)</button><button id="controllerGoMenu" class="wizard-menu-btn" type="button" hidden>Open Head Switch →</button></div>
   <div class="controller-tabs"><button id="controllerButtonsTab" type="button" aria-pressed="true">Buttons</button><button id="controllerStickTab" type="button" aria-pressed="false">Head stick</button></div>
   <div id="controllerButtonsView" class="controller-buttons-view">
     <dl id="controllerBindings" class="controller-bindings"></dl>
@@ -84,11 +94,16 @@
   <div class="panel-title"><h2>Head controls</h2><button type="button" id="headClose" aria-label="Close head controls">×</button></div>
   <div id="headMount"></div>
 </section>
+<section class="overlay-panel posture-panel" id="posturePanel" hidden aria-label="Seated initialization and stand controls">
+  <div class="panel-title"><h2>Seated Init &amp; Stand</h2><button type="button" id="postureClose" aria-label="Close posture controls">×</button></div>
+  <div id="postureMount"></div>
+</section>
 <section class="overlay-panel text-panel" id="textPanel" hidden aria-label="Type a message">
   <div class="panel-title"><h2>Talk by typing</h2><button type="button" data-close="textPanel" aria-label="Close typing">×</button></div>
   <form id="textForm"><label for="textInput">Your message</label><textarea id="textInput" rows="3" maxlength="4000" placeholder="Ask Luka something…"></textarea><button type="submit" id="sendText">Send to Luka</button></form>
 </section>
 <script type="module" src="/lukachat.js"></script>
 <script type="module" src="/head-controls.js"></script>
+<script type="module" src="/posture-controls.js"></script>
 </body>
 </html>
